@@ -1,0 +1,12 @@
+diff --git a/src/click/_compat.py b/src/click/_compat.py
+--- a/src/click/_compat.py
++++ b/src/click/_compat.py
+@@ -51,6 +51,8 @@ def is_ascii_encoding(encoding: str) -> bool:
+ def get_best_encoding(stream: t.IO[t.Any]) -> str:
+     """Returns the default stream encoding if not found."""
+     rv = getattr(stream, "encoding", None) or sys.getdefaultencoding()
++    if not isinstance(rv, str):
++        raise TypeError(f"Expected string for encoding, got {type(rv).__name__}")
+     if is_ascii_encoding(rv):
+         return "utf-8"
+     return rv

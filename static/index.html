@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coding Task Factory — Developer Console</title>
+  <style>
+    :root {
+      --bg: #090e1a;
+      --panel: #111827;
+      --elevated: #1e293b;
+      --border: #2c3a4f;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --sky: #38bdf8;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --mono: "JetBrains Mono", "Fira Code", Consolas, "Courier New", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13px;
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Header + Persistent KPI Strip */
+    .top-shell {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 10px 20px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-dot {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: var(--sky);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+    }
+    .brand h1 { font-size: 15px; font-weight: 700; letter-spacing: 0.01em; }
+    .mono-chip {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--elevated);
+      border: 1px solid var(--border);
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+    .bundle-bar { display: flex; align-items: center; gap: 8px; }
+    .bundle-bar label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(150px, 1fr));
+      gap: 12px;
+      padding: 10px 20px;
+      background: #0d1424;
+    }
+    @media (max-width: 900px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .kpi-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-value { font-size: 18px; font-weight: 800; font-family: var(--mono); margin-top: 2px; }
+    .kpi-sub { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+
+    /* Console Workspace Layout */
+    .console-body {
+      display: grid;
+      grid-template-columns: 245px 1fr;
+      flex: 1;
+      min-height: 0;
+    }
+    @media (max-width: 900px) { .console-body { grid-template-columns: 1fr; } }
+
+    .sidebar {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .nav-heading {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      padding: 0 8px 4px;
+    }
+    .stepper-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .stepper-btn:hover { background: var(--elevated); color: var(--text); }
+    .stepper-btn.active {
+      background: rgba(56, 189, 248, 0.1);
+      border-color: rgba(56, 189, 248, 0.35);
+      color: var(--text);
+    }
+    .step-num {
+      width: 22px; height: 22px;
+      border-radius: 6px;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-family: var(--mono); font-size: 11px; font-weight: 700;
+      background: var(--elevated); border: 1px solid var(--border); color: var(--muted);
+      flex-shrink: 0;
+    }
+    .stepper-btn.active .step-num { background: var(--sky); color: #090e1a; border-color: var(--sky); }
+    .step-title { font-size: 13px; font-weight: 600; display: block; }
+    .step-desc { font-size: 11px; color: var(--muted); display: block; }
+
+    .main-stage { padding: 18px 22px; overflow-x: hidden; }
+    .stage-pane { display: none; }
+    .stage-pane.active { display: block; }
+
+    /* Shared UI Elements */
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .card-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    label.field-label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    input[type="text"], input[type="number"], select {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 12px;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: var(--sky); }
+    .mono { font-family: var(--mono); }
+    .row { display: flex; gap: 10px; align-items: flex-end; }
+    .field { margin-bottom: 12px; flex: 1; }
+
+    .btn {
+      background: var(--sky);
+      color: #090e1a;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:hover { opacity: 0.9; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-secondary {
+      background: var(--elevated);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .badge {
+      display: inline-flex; align-items: center;
+      padding: 2px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; font-family: var(--mono);
+      border: 1px solid transparent;
+    }
+    .badge-sky { color: var(--sky); background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.3); }
+    .badge-green { color: var(--emerald); background: rgba(16, 185, 129, 0.12); border-color: rgba(16, 185, 129, 0.3); }
+    .badge-amber { color: var(--amber); background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.3); }
+    .badge-red { color: var(--red); background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.3); }
+    .badge-muted { color: var(--muted); background: var(--elevated); border-color: var(--border); }
+
+    table { width: 100%; border-collapse: collapse; }
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+    }
+    th { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    tr.clickable { cursor: pointer; }
+    tr.clickable:hover, tr.clickable.selected { background: var(--elevated); }
+
+    .log-box {
+      background: #050811;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #cbd5e1;
+      height: 155px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* Stage 1: Studio Grid + Split Drawer */
+    .studio-grid {
+      display: grid;
+      grid-template-columns: 370px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 1100px) { .studio-grid { grid-template-columns: 1fr; } }
+
+    .pipeline-badges {
+      display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0;
+    }
+
+    /* Slide-over / Split Drawer */
+    .drawer {
+      margin-top: 16px;
+      border: 1px solid var(--sky);
+      border-radius: 10px;
+      background: var(--panel);
+      padding: 16px;
+      display: none;
+    }
+    .drawer.open { display: block; }
+    .subtabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+    .subtab-btn {
+      background: var(--elevated); color: var(--muted);
+      border: 1px solid var(--border); padding: 5px 11px;
+      border-radius: 6px; font-family: var(--mono); font-size: 11px; cursor: pointer;
+    }
+    .subtab-btn.active { color: var(--sky); border-color: var(--sky); }
+
+    .code-view {
+      background: #050811;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.55;
+      overflow-x: auto;
+      max-height: 360px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    .diff-line { display: block; padding: 0 4px; }
+    .diff-add { background: rgba(16, 185, 129, 0.14); color: #6ee7b7; }
+    .diff-del { background: rgba(239, 68, 68, 0.14); color: #fca5a5; }
+    .diff-hunk { color: var(--sky); }
+
+    .md-view {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      max-height: 360px;
+      overflow-y: auto;
+    }
+    .md-view h1, .md-view h2, .md-view h3 { color: var(--sky); margin: 10px 0 6px; font-size: 14px; }
+    .md-view ul { padding-left: 18px; margin: 6px 0; }
+    .md-view code { font-family: var(--mono); background: var(--elevated); padding: 1px 4px; border-radius: 4px; }
+
+    /* Stage 2: Master-Detail Verification Lab */
+    .lab-controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      align-items: end;
+      margin-bottom: 16px;
+    }
+    .lab-split {
+      display: grid;
+      grid-template-columns: 270px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 960px) { .lab-split { grid-template-columns: 1fr; } }
+    .master-item {
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--elevated);
+      border: 1px solid transparent;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .master-item.active { border-color: var(--sky); background: rgba(56, 189, 248, 0.08); }
+
+    .reward-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .test-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+    @media (max-width: 900px) { .test-grid { grid-template-columns: 1fr; } }
+    .test-pill {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 6px 9px; border-radius: 6px; background: var(--bg);
+      border: 1px solid var(--border); font-family: var(--mono); font-size: 11px;
+      margin-bottom: 5px;
+    }
+
+    /* Stage 3: Benchmark Reports */
+    .bar-chart { display: flex; flex-direction: column; gap: 12px; margin: 12px 0; }
+    .bar-row { display: grid; grid-template-columns: 160px 1fr 70px; gap: 12px; align-items: center; }
+    .bar-track {
+      height: 18px; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 999px; overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
+  </style>
+</head>
+<body>
+  <header class="top-shell">
+    <div class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>Coding Task Factory</h1>
+        <span id="workspaceBadge" class="mono-chip">loading...</span>
+      </div>
+      <div class="bundle-bar">
+        <label for="bundleSelect">Active Bundle</label>
+        <select id="bundleSelect" class="mono" style="width: 190px;"></select>
+      </div>
+    </div>
+
+    <div class="kpi-strip">
+      <div class="kpi-card">
+        <div>
+          <div class="kpi-label">Tasks Ready</div>
+          <div id="kpiTasksReady" class="kpi-value" style="color:var(--emerald);">0 / 0</div>
+        </div>
+        <span id="kpiCommitChip" class="mono-chip">-</span>
+      </div>
+      <div class="kpi-card">
+        <div>
+          <div class="kpi-label">Harbor Sanity (nop / oracle)</div>
+          <div id="kpiSanity" class="kpi-value" style="font-size:16px;">- / -</div>
+        </div>
+        <span class="badge badge-muted">0.0 / 1.0</span>
+      </div>
+      <div class="kpi-card">
+        <div>
+          <div class="kpi-label">AI Solve Pass Rate</div>
+          <div id="kpiPassRate" class="kpi-value" style="color:var(--sky);">-</div>
+        </div>
+        <span id="kpiSolverChip" class="mono-chip">-</span>
+      </div>
+      <div class="kpi-card">
+        <div>
+          <div class="kpi-label">Avg Solve Time</div>
+          <div id="kpiAvgTime" class="kpi-value" style="color:var(--amber);">-</div>
+        </div>
+        <span class="kpi-sub">sec / task</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="console-body">
+    <aside class="sidebar">
+      <div class="nav-heading">Pipeline Stages</div>
+      <button class="stepper-btn active" data-stage-nav="studio">
+        <span class="step-num">01</span>
+        <span>
+          <span class="step-title">Task Studio &amp; Queue</span>
+          <span class="step-desc">Generate, 3-state &amp; inspect</span>
+        </span>
+      </button>
+      <button class="stepper-btn" data-stage-nav="lab">
+        <span class="step-num">02</span>
+        <span>
+          <span class="step-title">AI Solver &amp; Lab</span>
+          <span class="step-desc">Run evals &amp; verify rewards</span>
+        </span>
+      </button>
+      <button class="stepper-btn" data-stage-nav="reports">
+        <span class="step-num">03</span>
+        <span>
+          <span class="step-title">Benchmark Reports</span>
+          <span class="step-desc">Compare &amp; export metrics</span>
+        </span>
+      </button>
+    </aside>
+
+    <main class="main-stage">
+      <!-- STAGE 1: TASK STUDIO & QUEUE -->
+      <section id="stage-studio" class="stage-pane active">
+        <div class="studio-grid">
+          <div class="card">
+            <div class="card-title">Repository &amp; Generator</div>
+
+            <div class="field">
+              <label class="field-label" for="repoSelect">Local Repository (./repos/)</label>
+              <select id="repoSelect" class="mono"></select>
+            </div>
+
+            <div class="row" style="margin-bottom: 12px;">
+              <div class="field" style="margin-bottom: 0;">
+                <label class="field-label" for="cloneUrl">Clone GitHub URL</label>
+                <input id="cloneUrl" type="text" class="mono" placeholder="https://github.com/org/repo" />
+              </div>
+              <button id="cloneBtn" class="btn btn-secondary" type="button">Clone</button>
+            </div>
+
+            <div class="row">
+              <div class="field">
+                <label class="field-label" for="taskCount">Count (1-10)</label>
+                <input id="taskCount" type="number" min="1" max="10" value="5" class="mono" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="outputFolder">Output Folder</label>
+                <input id="outputFolder" type="text" class="mono" placeholder="output_click" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="genModelSelect">Generator Model</label>
+              <select id="genModelSelect" class="mono"></select>
+            </div>
+            <div id="genCustomModelWrap" class="field" style="display:none;">
+              <label class="field-label" for="genCustomModel">Custom Model</label>
+              <input id="genCustomModel" type="text" class="mono" placeholder="provider/model-name" />
+            </div>
+
+            <button id="generateBtn" class="btn" style="width:100%;" type="button">Generate Tasks</button>
+
+            <div id="liveTaskBadges" class="pipeline-badges"></div>
+            <div id="genLogs" class="log-box">Ready. Select a repository and click Generate Tasks.</div>
+          </div>
+
+          <div>
+            <div class="card">
+              <div class="card-title">
+                <span>Task Queue</span>
+                <span class="kpi-sub">Click any task to open Inspector Drawer</span>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Task ID</th>
+                    <th>Category</th>
+                    <th>Guardrails</th>
+                    <th>3-State (B/P/U)</th>
+                    <th>Pipeline Status</th>
+                    <th>Time</th>
+                  </tr>
+                </thead>
+                <tbody id="taskQueueBody">
+                  <tr><td colspan="6" style="color:var(--muted);">No tasks in active bundle.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Slide-over / Split Inspector Drawer -->
+            <div id="studioDrawer" class="drawer">
+              <div class="card-title">
+                <span id="drawerTitle">Artifact Inspector</span>
+                <button id="closeDrawerBtn" class="btn btn-secondary" style="padding:3px 9px;" type="button">Close</button>
+              </div>
+              <div id="drawerMeta" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;"></div>
+              <div class="subtabs">
+                <button class="subtab-btn active" data-drawer-tab="instruction">instruction.md</button>
+                <button class="subtab-btn" data-drawer-tab="solution">solve.sh &amp; patch.diff</button>
+                <button class="subtab-btn" data-drawer-tab="toml">task.toml</button>
+              </div>
+              <div id="drawerBody"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STAGE 2: AI SOLVER & VERIFICATION LAB -->
+      <section id="stage-lab" class="stage-pane">
+        <div class="card" style="margin-bottom: 18px;">
+          <div class="card-title">Solver Execution Controls</div>
+          <div class="lab-controls">
+            <div>
+              <label class="field-label" for="solverMode">Runner Mode</label>
+              <select id="solverMode">
+                <option value="blind-llm">blind-llm (GitSandbox)</option>
+                <option value="harbor">harbor (Docker Agent)</option>
+              </select>
+            </div>
+            <div id="harborAgentWrap" style="display:none;">
+              <label class="field-label" for="harborAgentSelect">Harbor Agent</label>
+              <select id="harborAgentSelect" class="mono"></select>
+            </div>
+            <div>
+              <label class="field-label" for="evalModelSelect">Solver Model</label>
+              <select id="evalModelSelect" class="mono"></select>
+            </div>
+            <div id="evalCustomModelWrap" style="display:none;">
+              <label class="field-label" for="evalCustomModel">Custom Model</label>
+              <input id="evalCustomModel" type="text" class="mono" placeholder="provider/model-name" />
+            </div>
+            <div>
+              <button id="evalBatchBtn" class="btn" style="width:100%;" type="button">Run Batch Eval</button>
+            </div>
+          </div>
+          <div id="evalLogs" class="log-box" style="height: 110px;">Ready. Choose solver settings and click Run Batch Eval.</div>
+        </div>
+
+        <div class="lab-split">
+          <div class="card">
+            <div class="card-title">Tasks</div>
+            <div id="labMasterList"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span id="labDetailTitle">Verification Detail</span>
+              <span class="kpi-sub">/logs/verifier/reward.txt</span>
+            </div>
+            <div id="labRewardRow" class="reward-row"></div>
+            <div class="test-grid">
+              <div>
+                <label class="field-label">fail_to_pass (Grading)</label>
+                <div id="labF2P"></div>
+              </div>
+              <div>
+                <label class="field-label">pass_to_pass (Regression)</label>
+                <div id="labP2P"></div>
+              </div>
+            </div>
+            <div style="margin-top: 12px;">
+              <label class="field-label">tests/test.sh</label>
+              <div id="labTestSh" class="code-view" style="max-height: 180px;">Select a task to inspect.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STAGE 3: BENCHMARK REPORTS -->
+      <section id="stage-reports" class="stage-pane">
+        <div class="card" style="margin-bottom: 18px;">
+          <div class="card-title">
+            <span>Reward Comparison (nop vs. AI Solver vs. oracle)</span>
+            <button id="downloadReportBtn" class="btn btn-secondary" type="button">Download Benchmark JSON</button>
+          </div>
+          <div id="rewardBars" class="bar-chart"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Per-Task Latency &amp; Evaluation Metrics</div>
+          <table>
+            <thead>
+              <tr>
+                <th>Task ID</th>
+                <th>Category</th>
+                <th>Gen Attempts</th>
+                <th>3-State Time</th>
+                <th>AI Solver</th>
+                <th>Solve Time</th>
+                <th>Reward</th>
+              </tr>
+            </thead>
+            <tbody id="reportTableBody">
+              <tr><td colspan="7" style="color:var(--muted);">No benchmark data loaded.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const state = {
+      data: null,
+      activeBundle: null,
+      activeTaskId: null,
+      activeTaskData: null,
+      drawerTab: "instruction",
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function switchStage(stage) {
+      document.querySelectorAll(".stepper-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.stageNav === stage);
+      });
+      document.querySelectorAll(".stage-pane").forEach((p) => {
+        p.classList.toggle("active", p.id === `stage-${stage}`);
+      });
+    }
+
+    document.querySelectorAll(".stepper-btn").forEach((btn) => {
+      btn.addEventListener("click", () => switchStage(btn.dataset.stageNav));
+    });
+
+    document.querySelectorAll("[data-drawer-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.drawerTab = btn.dataset.drawerTab;
+        document.querySelectorAll("[data-drawer-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+        renderDrawerBody();
+      });
+    });
+
+    $("closeDrawerBtn").addEventListener("click", () => {
+      $("studioDrawer").classList.remove("open");
+    });
+
+    function populateModelSelect(selectEl, models, defaultModel, customWrap) {
+      selectEl.innerHTML = "";
+      models.forEach((m) => {
+        const opt = document.createElement("option");
+        opt.value = m;
+        opt.textContent = m;
+        if (m === defaultModel) opt.selected = true;
+        selectEl.appendChild(opt);
+      });
+      const customOpt = document.createElement("option");
+      customOpt.value = "__custom__";
+      customOpt.textContent = "Custom model...";
+      selectEl.appendChild(customOpt);
+      selectEl.onchange = () => {
+        customWrap.style.display = selectEl.value === "__custom__" ? "block" : "none";
+      };
+    }
+
+    function getSelectedModel(selectEl, customInput) {
+      return selectEl.value === "__custom__" ? customInput.value.trim() : selectEl.value;
+    }
+
+    async function loadState(preferredBundle) {
+      const resp = await fetch("/api/state");
+      const data = await resp.json();
+      state.data = data;
+
+      $("workspaceBadge").textContent = data.workspace;
+
+      const repoSel = $("repoSelect");
+      repoSel.innerHTML = "";
+      data.repos.forEach((r) => {
+        const opt = document.createElement("option");
+        opt.value = r;
+        opt.textContent = r;
+        repoSel.appendChild(opt);
+      });
+      if (repoSel.value && !$("outputFolder").value) {
+        $("outputFolder").value = `output_${repoSel.value.split("/").pop()}`;
+      }
+      repoSel.onchange = () => {
+        $("outputFolder").value = `output_${repoSel.value.split("/").pop()}`;
+      };
+
+      populateModelSelect($("genModelSelect"), data.available_models, data.default_generator_model, $("genCustomModelWrap"));
+      populateModelSelect($("evalModelSelect"), data.available_models, data.default_evaluator_model, $("evalCustomModelWrap"));
+
+      const agentSel = $("harborAgentSelect");
+      agentSel.innerHTML = "";
+      data.harbor_agents.forEach((a) => {
+        const opt = document.createElement("option");
+        opt.value = a;
+        opt.textContent = a;
+        agentSel.appendChild(opt);
+      });
+
+      const bundleSel = $("bundleSelect");
+      bundleSel.innerHTML = "";
+      data.bundles.forEach((b) => {
+        const opt = document.createElement("option");
+        opt.value = b;
+        opt.textContent = b;
+        bundleSel.appendChild(opt);
+      });
+
+      if (preferredBundle && data.bundles.includes(preferredBundle)) {
+        state.activeBundle = preferredBundle;
+      } else if (!state.activeBundle || !data.bundles.includes(state.activeBundle)) {
+        state.activeBundle = data.bundles[0] || null;
+      }
+      if (state.activeBundle) bundleSel.value = state.activeBundle;
+
+      renderActiveBundle();
+    }
+
+    $("bundleSelect").addEventListener("change", (e) => {
+      state.activeBundle = e.target.value;
+      state.activeTaskId = null;
+      state.activeTaskData = null;
+      $("studioDrawer").classList.remove("open");
+      renderActiveBundle();
+    });
+
+    $("solverMode").addEventListener("change", (e) => {
+      $("harborAgentWrap").style.display = e.target.value === "harbor" ? "block" : "none";
+    });
+
+    function renderActiveBundle() {
+      const s = state.activeBundle ? state.data?.bundle_summaries?.[state.activeBundle] : null;
+      const tasks = s?.tasks || [];
+      const be = s?.batch_eval;
+
+      // Persistent KPI Strip
+      $("kpiTasksReady").textContent = s ? `${s.accepted_count} / ${s.total_tasks}` : "0 / 0";
+      $("kpiCommitChip").textContent = s?.base_commit ? s.base_commit.slice(0, 10) : "-";
+
+      const nopStr = s?.nop_mean !== null && s?.nop_mean !== undefined ? s.nop_mean.toFixed(3) : "-";
+      const oraStr = s?.oracle_mean !== null && s?.oracle_mean !== undefined ? s.oracle_mean.toFixed(3) : "-";
+      $("kpiSanity").textContent = `${nopStr} / ${oraStr}`;
+
+      $("kpiPassRate").textContent = be ? `${(be.pass_at_1 * 100).toFixed(1)}%` : "-";
+      $("kpiSolverChip").textContent = be ? be.model : "no eval";
+      $("kpiAvgTime").textContent = s?.avg_solve_time !== null && s?.avg_solve_time !== undefined ? `${s.avg_solve_time}s` : "-";
+
+      // Stage 1: Task Queue
+      const tbody = $("taskQueueBody");
+      if (!tasks.length) {
+        tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);">No tasks in active bundle.</td></tr>';
+      } else {
+        tbody.innerHTML = "";
+        tasks.forEach((t) => {
+          const tr = document.createElement("tr");
+          tr.className = `clickable ${state.activeTaskId === t.task_id ? "selected" : ""}`;
+          const bpu = `${t.baseline_pass ? "P" : "-"}/${t.patched_pass ? "P" : "-"}/${t.unpatched_fail ? "F" : "-"}`;
+          const stageLabel = t.status === "ACCEPTED" ? "Harbor Packaged" : "Rejected";
+          const stageCls = t.status === "ACCEPTED" ? "badge-green" : "badge-red";
+          tr.innerHTML = `
+            <td class="mono">${escapeHtml(t.task_id)}</td>
+            <td><span class="badge ${t.category === "feature" ? "badge-sky" : "badge-amber"}">${escapeHtml(t.category)}</span></td>
+            <td><span class="badge ${t.guardrails_passed ? "badge-green" : "badge-red"}">${t.guardrails_passed ? "PASS" : "FAIL"}</span></td>
+            <td><span class="badge badge-muted">${bpu}</span></td>
+            <td><span class="badge ${stageCls}">${stageLabel}</span></td>
+            <td class="mono">${Number(t.duration_sec || 0).toFixed(2)}s</td>
+          `;
+          tr.addEventListener("click", () => selectTask(t.task_id, true));
+          tbody.appendChild(tr);
+        });
+      }
+
+      // Stage 2: Master List
+      const master = $("labMasterList");
+      master.innerHTML = "";
+      const resMap = {};
+      (be?.results || []).forEach((r) => { resMap[r.task_id] = r; });
+
+      tasks.forEach((t) => {
+        const r = resMap[t.task_id];
+        const div = document.createElement("div");
+        div.className = `master-item ${state.activeTaskId === t.task_id ? "active" : ""}`;
+        const badge = r
+          ? `<span class="badge ${r.passed ? "badge-green" : "badge-red"}">${r.reward.toFixed(1)}</span>`
+          : `<span class="badge badge-muted">${t.status}</span>`;
+        div.innerHTML = `<span class="mono">${escapeHtml(t.task_id)}</span>${badge}`;
+        div.addEventListener("click", () => selectTask(t.task_id, false));
+        master.appendChild(div);
+      });
+
+      if (!state.activeTaskId && tasks.length) {
+        selectTask(tasks[0].task_id, false);
+      }
+
+      // Stage 3: Benchmark Reports
+      renderReports(s, tasks, resMap);
+    }
+
+    async function selectTask(taskId, openDrawer) {
+      if (!state.activeBundle) return;
+      state.activeTaskId = taskId;
+      document.querySelectorAll("#labMasterList .master-item").forEach((el) => {
+        el.classList.toggle("active", el.textContent.includes(taskId));
+      });
+      const resp = await fetch(`/api/bundle/${encodeURIComponent(state.activeBundle)}/task/${encodeURIComponent(taskId)}`);
+      if (!resp.ok) return;
+      state.activeTaskData = await resp.json();
+
+      if (openDrawer) {
+        $("studioDrawer").classList.add("open");
+      }
+      renderDrawer();
+      renderLabDetail();
+    }
+
+    function renderDrawer() {
+      const d = state.activeTaskData;
+      if (!d) return;
+      const m = d.manifest || {};
+      const v = d.validation_report;
+      const bpu = v ? `${v.baseline_pass ? "P" : "-"}/${v.patched_pass ? "P" : "-"}/${v.unpatched_fail ? "F" : "-"}` : "-";
+      $("drawerTitle").textContent = `Artifact Inspector — ${d.task_id}`;
+      $("drawerMeta").innerHTML = `
+        <span class="badge badge-sky">${escapeHtml(m.task_type || "-")}</span>
+        <span class="badge badge-green">B/P/U: ${bpu}</span>
+        <span class="mono-chip">commit: ${escapeHtml((m.base_commit || "-").slice(0, 12))}</span>
+        <span class="mono-chip">${escapeHtml((m.target_files || []).join(", "))}</span>
+      `;
+      renderDrawerBody();
+    }
+
+    function renderMarkdownSimple(md) {
+      return escapeHtml(md)
+        .split("\n")
+        .map((line) => {
+          if (line.startsWith("### ")) return `<h3>${line.slice(4)}</h3>`;
+          if (line.startsWith("## ")) return `<h2>${line.slice(3)}</h2>`;
+          if (line.startsWith("# ")) return `<h1>${line.slice(2)}</h1>`;
+          if (line.startsWith("- ")) return `<li>${line.slice(2).replace(/`([^`]+)`/g, "<code>$1</code>")}</li>`;
+          return line.trim() ? `<p>${line.replace(/`([^`]+)`/g, "<code>$1</code>")}</p>` : "";
+        })
+        .join("");
+    }
+
+    function renderHighlightedDiff(diff) {
+      return escapeHtml(diff)
+        .split("\n")
+        .map((line) => {
+          if (line.startsWith("+") && !line.startsWith("+++")) return `<span class="diff-line diff-add">${line}</span>`;
+          if (line.startsWith("-") && !line.startsWith("---")) return `<span class="diff-line diff-del">${line}</span>`;
+          if (line.startsWith("@@") || line.startsWith("diff --git")) return `<span class="diff-line diff-hunk">${line}</span>`;
+          return `<span class="diff-line">${line}</span>`;
+        })
+        .join("");
+    }
+
+    function renderDrawerBody() {
+      const d = state.activeTaskData;
+      const body = $("drawerBody");
+      if (!d) return;
+      if (state.drawerTab === "instruction") {
+        body.innerHTML = `<div class="md-view">${renderMarkdownSimple(d.instruction_md)}</div>`;
+      } else if (state.drawerTab === "solution") {
+        body.innerHTML = `
+          <label class="field-label">solution/solve.sh</label>
+          <div class="code-view" style="margin-bottom:10px; max-height:130px;">${escapeHtml(d.solve_sh)}</div>
+          <label class="field-label">solution/patch.diff</label>
+          <div class="code-view">${renderHighlightedDiff(d.patch_diff)}</div>
+        `;
+      } else {
+        body.innerHTML = `<div class="code-view">${escapeHtml(d.task_toml)}</div>`;
+      }
+    }
+
+    function renderLabDetail() {
+      const d = state.activeTaskData;
+      if (!d) return;
+      const s = state.data?.bundle_summaries?.[state.activeBundle];
+      const evalEntry = (s?.batch_eval?.results || []).find((r) => r.task_id === d.task_id);
+      const nopR = d.nop_reward ?? s?.nop_mean;
+      const oraR = d.oracle_reward ?? s?.oracle_mean;
+      const aiR = evalEntry ? evalEntry.reward : (d.eval_report ? (d.eval_report.passed ? 1.0 : 0.0) : null);
+      const aiModel = s?.batch_eval?.model || d.eval_report?.model || "AI Solver";
+
+      $("labDetailTitle").textContent = `Verification Detail — ${d.task_id}`;
+      $("labRewardRow").innerHTML = `
+        <span class="badge ${nopR === 0 ? "badge-amber" : "badge-muted"}">nop: ${nopR !== null && nopR !== undefined ? nopR.toFixed(1) : "-"}</span>
+        <span class="badge ${oraR === 1 ? "badge-green" : "badge-muted"}">oracle: ${oraR !== null && oraR !== undefined ? oraR.toFixed(1) : "-"}</span>
+        <span class="badge ${aiR === 1 ? "badge-green" : (aiR === 0 ? "badge-red" : "badge-sky")}">${escapeHtml(aiModel)}: ${aiR !== null && aiR !== undefined ? aiR.toFixed(1) : "not run"}</span>
+      `;
+
+      const f2pEl = $("labF2P");
+      f2pEl.innerHTML = (d.fail_to_pass || []).map((item) => `
+        <div class="test-pill">
+          <span>${escapeHtml(item.test_id)}</span>
+          <span class="badge ${aiR === 1 ? "badge-green" : "badge-sky"}">${aiR === 1 ? "PASS" : "FAIL->PASS"}</span>
+        </div>
+      `).join("") || '<span class="kpi-sub">None</span>';
+
+      const p2pEl = $("labP2P");
+      p2pEl.innerHTML = (d.pass_to_pass || []).map((item) => `
+        <div class="test-pill">
+          <span>${escapeHtml(item.test_id)}</span>
+          <span class="badge badge-green">PASS->PASS</span>
+        </div>
+      `).join("") || '<span class="kpi-sub">None</span>';
+
+      $("labTestSh").textContent = d.test_sh || "";
+    }
+
+    function renderReports(summary, tasks, resMap) {
+      const nopVal = summary?.nop_mean ?? 0;
+      const oraVal = summary?.oracle_mean ?? 0;
+      const flashVal = summary?.batch_eval?.pass_at_1 ?? 0;
+      const solverLabel = summary?.batch_eval?.model || "AI Solver";
+
+      $("rewardBars").innerHTML = [
+        { label: "Harbor nop", val: nopVal, color: "var(--amber)" },
+        { label: solverLabel, val: flashVal, color: "var(--sky)" },
+        { label: "Harbor oracle", val: oraVal, color: "var(--emerald)" },
+      ].map((b) => `
+        <div class="bar-row">
+          <span class="mono">${escapeHtml(b.label)}</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${(b.val * 100).toFixed(1)}%; background:${b.color};"></div></div>
+          <span class="mono">${(b.val * 100).toFixed(1)}%</span>
+        </div>
+      `).join("");
+
+      const tbody = $("reportTableBody");
+      if (!tasks.length) {
+        tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted);">No benchmark data loaded.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = "";
+      tasks.forEach((t) => {
+        const r = resMap[t.task_id];
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td class="mono">${escapeHtml(t.task_id)}</td>
+          <td><span class="badge ${t.category === "feature" ? "badge-sky" : "badge-amber"}">${escapeHtml(t.category)}</span></td>
+          <td class="mono">${t.attempts || 1}</td>
+          <td class="mono">${Number(t.duration_sec || 0).toFixed(2)}s</td>
+          <td>${r ? `<span class="badge ${r.passed ? "badge-green" : "badge-red"}">${escapeHtml(r.status)}</span>` : '<span class="badge badge-muted">PENDING</span>'}</td>
+          <td class="mono">${r ? `${Number(r.duration_sec || 0).toFixed(2)}s` : "-"}</td>
+          <td class="mono">${r ? Number(r.reward).toFixed(1) : "-"}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    $("downloadReportBtn").addEventListener("click", () => {
+      const summary = state.activeBundle ? state.data?.bundle_summaries?.[state.activeBundle] : null;
+      if (!summary) return;
+      const blob = new Blob([JSON.stringify(summary, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${state.activeBundle}_benchmark_report.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    function renderLiveTaskBadges(taskStates) {
+      const el = $("liveTaskBadges");
+      const entries = Object.entries(taskStates || {});
+      if (!entries.length) { el.innerHTML = ""; return; }
+      el.innerHTML = entries.map(([tid, st]) => {
+        const cls = st === "Harbor Packaged" ? "badge-green" : (st === "Rejected" ? "badge-red" : "badge-sky");
+        return `<span class="badge ${cls}">${escapeHtml(tid)}: ${escapeHtml(st)}</span>`;
+      }).join("");
+    }
+
+    function pollJob(jobId, logEl, onTick, onComplete) {
+      const timer = setInterval(async () => {
+        const resp = await fetch(`/api/jobs/${jobId}`);
+        if (!resp.ok) return;
+        const job = await resp.json();
+        logEl.textContent = (job.logs || []).join("\n") || "Running...";
+        logEl.scrollTop = logEl.scrollHeight;
+        if (onTick) onTick(job);
+        if (job.status !== "running") {
+          clearInterval(timer);
+          onComplete(job);
+        }
+      }, 900);
+    }
+
+    $("cloneBtn").addEventListener("click", async () => {
+      const url = $("cloneUrl").value.trim();
+      if (!url) return;
+      $("cloneBtn").disabled = true;
+      $("genLogs").textContent = `Cloning ${url}...`;
+      try {
+        const resp = await fetch("/api/clone", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || "Clone failed");
+        $("genLogs").textContent = `Cloned ${data.repo}`;
+        $("cloneUrl").value = "";
+        await loadState();
+        $("repoSelect").value = data.repo;
+      } catch (err) {
+        $("genLogs").textContent = `Clone error: ${err.message}`;
+      } finally {
+        $("cloneBtn").disabled = false;
+      }
+    });
+
+    $("generateBtn").addEventListener("click", async () => {
+      const repo = $("repoSelect").value;
+      const count = Number($("taskCount").value || 5);
+      const output = $("outputFolder").value.trim();
+      const model = getSelectedModel($("genModelSelect"), $("genCustomModel"));
+      if (!repo) return;
+
+      $("generateBtn").disabled = true;
+      $("liveTaskBadges").innerHTML = "";
+      $("genLogs").textContent = "Starting generation job...";
+      const resp = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ repo, count, model, output }),
+      });
+      const data = await resp.json();
+      pollJob(
+        data.job_id,
+        $("genLogs"),
+        (job) => renderLiveTaskBadges(job.task_states),
+        async (job) => {
+          $("generateBtn").disabled = false;
+          await loadState(job.result?.output);
+        }
+      );
+    });
+
+    $("evalBatchBtn").addEventListener("click", async () => {
+      if (!state.activeBundle) return;
+      const solver = $("solverMode").value;
+      const agent = solver === "harbor" ? $("harborAgentSelect").value : null;
+      const model = getSelectedModel($("evalModelSelect"), $("evalCustomModel"));
+
+      $("evalBatchBtn").disabled = true;
+      $("evalLogs").textContent = "Starting batch evaluation...";
+      const resp = await fetch("/api/eval-batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ output: state.activeBundle, solver, agent, model }),
+      });
+      const data = await resp.json();
+      pollJob(data.job_id, $("evalLogs"), null, async () => {
+        $("evalBatchBtn").disabled = false;
+        await loadState(state.activeBundle);
+      });
+    });
+
+    loadState();
+  </script>
+</body>
+</html>

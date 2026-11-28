@@ -1,0 +1,22 @@
+[
+  {
+    "test_id": "test_task_004::test_readable_function_exists",
+    "test_file": "tests/test_task_004.py"
+  },
+  {
+    "test_id": "test_task_004::test_readable_on_broken_unicode_reader",
+    "test_file": "tests/test_task_004.py"
+  },
+  {
+    "test_id": "test_task_004::test_readable_on_raising_readable_method",
+    "test_file": "tests/test_task_004.py"
+  },
+  {
+    "test_id": "test_task_004::test_fixup_stream_readable_with_surrogates_and_null",
+    "test_file": "tests/test_task_004.py"
+  },
+  {
+    "test_id": "test_task_004::test_fixup_stream_readable_delegation",
+    "test_file": "tests/test_task_004.py"
+  }
+]

@@ -1,0 +1,62 @@
+[
+  {
+    "test_id": "test_arguments::test_nargs_star",
+    "test_file": "tests/test_arguments.py"
+  },
+  {
+    "test_id": "test_arguments::test_nargs_tup",
+    "test_file": "tests/test_arguments.py"
+  },
+  {
+    "test_id": "test_arguments::test_nargs_tup_composite",
+    "test_file": "tests/test_arguments.py"
+  },
+  {
+    "test_id": "test_arguments::test_nargs_mismatch_with_tuple_type",
+    "test_file": "tests/test_arguments.py"
+  },
+  {
+    "test_id": "test_arguments::test_nargs_err",
+    "test_file": "tests/test_arguments.py"
+  },
+  {
+    "test_id": "test_basic::test_basic_functionality",
+    "test_file": "tests/test_basic.py"
+  },
+  {
+    "test_id": "test_basic::test_param_named_help",
+    "test_file": "tests/test_basic.py"
+  },
+  {
+    "test_id": "test_basic::test_param_squatting_help_option_name",
+    "test_file": "tests/test_basic.py"
+  },
+  {
+    "test_id": "test_basic::test_option_reusing_help_flag",
+    "test_file": "tests/test_basic.py"
+  },
+  {
+    "test_id": "test_basic::test_repr",
+    "test_file": "tests/test_basic.py"
+  },
+  {
+    "test_id": "test_chain::test_basic_chaining",
+    "test_file": "tests/test_chain.py"
+  },
+  {
+    "test_id": "test_chain::test_chaining_help",
+    "test_file": "tests/test_chain.py"
+  },
+  {
+    "test_id": "test_chain::test_chaining_with_options",
+    "test_file": "tests/test_chain.py"
+  },
+  {
+    "test_id": "test_chain::test_no_command_result_callback",
+    "test_file": "tests/test_chain.py"
+  },
+  {
+    "test_id": "test_chain::test_chaining_with_arguments",
+    "test_file": "tests/test_chain.py"
+  }
+]

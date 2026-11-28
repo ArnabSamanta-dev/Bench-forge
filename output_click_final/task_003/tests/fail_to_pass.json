@@ -1,0 +1,22 @@
+[
+  {
+    "test_id": "test_task_003::test_read1_default_size",
+    "test_file": "tests/test_task_003.py"
+  },
+  {
+    "test_id": "test_task_003::test_read1_exact_false",
+    "test_file": "tests/test_task_003.py"
+  },
+  {
+    "test_id": "test_task_003::test_read1_exact_true",
+    "test_file": "tests/test_task_003.py"
+  },
+  {
+    "test_id": "test_task_003::test_read1_exact_zero",
+    "test_file": "tests/test_task_003.py"
+  },
+  {
+    "test_id": "test_task_003::test_read1_no_underlying_read1_exact",
+    "test_file": "tests/test_task_003.py"
+  }
+]

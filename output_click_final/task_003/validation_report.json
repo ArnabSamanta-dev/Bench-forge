@@ -1,0 +1,45 @@
+{
+  "task_id": "task_003",
+  "valid": true,
+  "baseline_pass": true,
+  "patched_pass": true,
+  "unpatched_fail": true,
+  "duration_sec": 23.8021,
+  "base_commit": "8b19813f2bfca99f1018a587a8cf54fc959f2e5d",
+  "rejection_reason": null,
+  "states": {
+    "baseline": {
+      "state": "baseline",
+      "required_outcome": "pass",
+      "passed_gate": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_sec": 13.2618,
+      "command": "pytest -q",
+      "stdout": "........................................................................ [  3%]\n........................................................................ [  7%]\n........................................................................ [ 10%]\n..........x............................................................. [ 14%]\n........................................................................ [ 17%]\n........................................................................ [ 21%]\n........................................................................ [ 25%]\n........................................................................ [ 28%]\n........................................................................ [ 32%]\n........................................................................ [ 35%]\n........................................................................ [ 39%]\n........................................................................ [ 42%]\n........................................................................ [ 46%]\n........................................................................ [ 50%]\n........................................................................ [ 53%]\n........................................................................ [ 57%]\n........................................................................ [ 60%]\n........................................................................ [ 64%]\n........................................................................ [ 67%]\n........................................................................ [ 71%]\n..................................ss..........................ssss...... [ 75%]\n..........................ssssssssssss......................ssssss...... [ 78%]\n........................................................................ [ 82%]\n........................................................................ [ 85%]\n.............ssss.ssssss....................................s....s...... [ 89%]\n.............sssssssssssssssssssssssssssssssssssssssssssssssssssssssssss [ 92%]\nsss.....................sssss...sssss................................... [ 96%]\n........................................................................ [100%]\n1907 passed, 108 skipped, 31000 deselected, 1 xfailed in 10.29s\n",
+      "stderr": ""
+    },
+    "patched": {
+      "state": "patched",
+      "required_outcome": "pass",
+      "passed_gate": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_sec": 8.7837,
+      "command": "pytest -q",
+      "stdout": "........................................................................ [  3%]\n........................................................................ [  7%]\n........................................................................ [ 10%]\n..........x............................................................. [ 14%]\n........................................................................ [ 17%]\n........................................................................ [ 21%]\n........................................................................ [ 24%]\n........................................................................ [ 28%]\n........................................................................ [ 32%]\n........................................................................ [ 35%]\n........................................................................ [ 39%]\n........................................................................ [ 42%]\n........................................................................ [ 46%]\n........................................................................ [ 49%]\n........................................................................ [ 53%]\n........................................................................ [ 57%]\n........................................................................ [ 60%]\n........................................................................ [ 64%]\n........................................................................ [ 67%]\n........................................................................ [ 71%]\n.......................................ss..........................ssss. [ 74%]\n...............................ssssssssssss......................ssssss. [ 78%]\n........................................................................ [ 81%]\n........................................................................ [ 85%]\n..................ssss.ssssss....................................s....s. [ 89%]\n..................ssssssssssssssssssssssssssssssssssssssssssssssssssssss [ 92%]\nssssssss.....................sssss...sssss.............................. [ 96%]\n........................................................................ [ 99%]\n.....                                                                    [100%]\n1912 passed, 108 skipped, 31000 deselected, 1 xfailed in 6.27s\n",
+      "stderr": ""
+    },
+    "unpatched": {
+      "state": "unpatched",
+      "required_outcome": "fail",
+      "passed_gate": true,
+      "exit_code": 1,
+      "timed_out": false,
+      "duration_sec": 1.14,
+      "command": "pytest -q tests/test_task_003.py",
+      "stdout": "FFFFF                                                                    [100%]\n================================== FAILURES ===================================\n___________________________ test_read1_default_size ___________________________\n\n    def test_read1_default_size():\n        stream = _FixupStream(io.BytesIO(b\"hello world\"))\n>       assert stream.read1() == b\"hello world\"\n               ^^^^^^^^^^^^^^\nE       TypeError: _FixupStream.read1() missing 1 required positional argument: 'size'\n\ntests\\test_task_003.py:22: TypeError\n___________________________ test_read1_exact_false ____________________________\n\n    def test_read1_exact_false():\n        raw = ChunkedStream(b\"hello world\", chunk_size=3)\n        stream = _FixupStream(raw)\n>       assert stream.read1(10, exact=False) == b\"hel\"\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       TypeError: _FixupStream.read1() got an unexpected keyword argument 'exact'\n\ntests\\test_task_003.py:28: TypeError\n____________________________ test_read1_exact_true ____________________________\n\n    def test_read1_exact_true():\n        raw = ChunkedStream(b\"hello world\", chunk_size=3)\n        stream = _FixupStream(raw)\n>       assert stream.read1(10, exact=True) == b\"hello worl\"\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       TypeError: _FixupStream.read1() got an unexpected keyword argument 'exact'\n\ntests\\test_task_003.py:34: TypeError\n____________________________ test_read1_exact_zero ____________________________\n\n    def test_read1_exact_zero():\n        stream = _FixupStream(io.BytesIO(b\"hello\"))\n>       assert stream.read1(0, exact=True) == b\"\"\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       TypeError: _FixupStream.read1() got an unexpected keyword argument 'exact'\n\ntests\\test_task_003.py:41: TypeError\n____________________ test_read1_no_underlying_read1_exact _____________________\n\n    def test_read1_no_underlying_read1_exact():\n        class SimpleStream:\n            def __init__(self, data: bytes):\n                self._data = data\n                self._pos = 0\n    \n            def read(self, size: int = -1) -> bytes:\n                if self._pos >= len(self._data):\n                    return b\"\"\n                if size < 0:\n                    chunk = self._data[self._pos:]\n                else:\n                    chunk = self._data[self._pos:self._pos + min(size, 2)]\n                self._pos += len(chunk)\n                return chunk\n    \n        stream = _FixupStream(SimpleStream(b\"abcdef\"))\n>       assert stream.read1(5, exact=True) == b\"abcde\"\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       TypeError: _FixupStream.read1() got an unexpected keyword argument 'exact'\n\ntests\\test_task_003.py:62: TypeError\n=========================== short test summary info ===========================\nFAILED tests/test_task_003.py::test_read1_default_size - TypeError: _FixupStr...\nFAILED tests/test_task_003.py::test_read1_exact_false - TypeError: _FixupStre...\nFAILED tests/test_task_003.py::test_read1_exact_true - TypeError: _FixupStrea...\nFAILED tests/test_task_003.py::test_read1_exact_zero - TypeError: _FixupStrea...\nFAILED tests/test_task_003.py::test_read1_no_underlying_read1_exact - TypeErr...\n5 failed in 0.07s\n",
+      "stderr": ""
+    }
+  }
+}

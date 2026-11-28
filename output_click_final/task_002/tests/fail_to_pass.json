@@ -1,0 +1,10 @@
+[
+  {
+    "test_id": "test_task_002::test_get_best_encoding_valid",
+    "test_file": "tests/test_task_002.py"
+  },
+  {
+    "test_id": "test_task_002::test_get_best_encoding_invalid_type",
+    "test_file": "tests/test_task_002.py"
+  }
+]

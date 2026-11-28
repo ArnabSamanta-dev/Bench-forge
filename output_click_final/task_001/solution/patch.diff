@@ -1,0 +1,26 @@
+diff --git a/src/click/_compat.py b/src/click/_compat.py
+index e8335fa..bf70284 100644
+--- a/src/click/_compat.py
++++ b/src/click/_compat.py
+@@ -40,12 +40,17 @@ def _make_text_stream(
+     )
+ 
+ 
++def get_canonical_encoding(encoding: str) -> str | None:
++    """Returns the canonical codec name for a given encoding."""
++    try:
++        return codecs.lookup(encoding).name
++    except LookupError:
++        return None
++
++
+ def is_ascii_encoding(encoding: str) -> bool:
+     """Checks if a given encoding is ascii."""
+-    try:
+-        return codecs.lookup(encoding).name == "ascii"
+-    except LookupError:
+-        return False
++    return get_canonical_encoding(encoding) == "ascii"
+ 
+ 
+ def get_best_encoding(stream: t.IO[t.Any]) -> str:

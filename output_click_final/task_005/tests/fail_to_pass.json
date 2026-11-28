@@ -1,0 +1,6 @@
+[
+  {
+    "test_id": "test_task_005::test_writable_validation_invalid_stream",
+    "test_file": "tests/test_task_005.py"
+  }
+]

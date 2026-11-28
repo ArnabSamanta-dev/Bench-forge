@@ -1,0 +1,42 @@
+# Coding Task Factory Guardrails & Configuration
+
+[scope]
+max_changed_files = 3
+max_diff_lines = 250
+max_test_files = 1
+
+[execution]
+test_timeout_seconds = 60
+default_test_command = "pytest -q"
+
+[anti_leak]
+forbidden_leak_patterns = [
+  "diff --git",
+  "@@ ",
+  "+++ b/",
+  "--- a/",
+  "```diff",
+  "assert ",
+  "pytest.raises",
+  "def test_",
+]
+
+[models]
+default_generator_model = "gemini/gemini-4-hydrogen"
+fallback_generator_models = [
+  "gemini/gemini-flash-latest",
+  "gemini/gemini-3.5-flash-lite",
+  "gemini/gemini-3.5-flash",
+  "gemini/gemini-3.6-flash",
+]
+default_evaluator_model = "gemini/gemini-4-hydrogen"
+available_models = [
+  "gemini/gemini-3.6-flash",
+  "gemini/gemini-3.5-flash",
+  "gemini/gemini-4-hydrogen",
+]
+harbor_agents = [
+  "terminus-2",
+  "claude-code",
+  "openhands",
+]

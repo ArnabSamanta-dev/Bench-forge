@@ -1,0 +1,82 @@
+{
+  "repo_name": "click",
+  "repo_path": "C:\\innodata\\repos\\click",
+  "base_commit": "8b19813f2bfca99f1018a587a8cf54fc959f2e5d",
+  "model_used": "gemini/gemini-flash-latest",
+  "total_generated": 5,
+  "accepted_count": 5,
+  "rejected_count": 0,
+  "rejection_reasons": {},
+  "tasks": [
+    {
+      "task_id": "task_001",
+      "category": "feature",
+      "status": "ACCEPTED",
+      "guardrails_passed": true,
+      "valid": true,
+      "baseline_pass": true,
+      "patched_pass": true,
+      "unpatched_fail": true,
+      "attempts": 1,
+      "duration_sec": 15.7667,
+      "rejection_reasons": [],
+      "package_dir": "output_click_final\\task_001"
+    },
+    {
+      "task_id": "task_002",
+      "category": "edge_case",
+      "status": "ACCEPTED",
+      "guardrails_passed": true,
+      "valid": true,
+      "baseline_pass": true,
+      "patched_pass": true,
+      "unpatched_fail": true,
+      "attempts": 1,
+      "duration_sec": 20.4326,
+      "rejection_reasons": [],
+      "package_dir": "output_click_final\\task_002"
+    },
+    {
+      "task_id": "task_003",
+      "category": "feature",
+      "status": "ACCEPTED",
+      "guardrails_passed": true,
+      "valid": true,
+      "baseline_pass": true,
+      "patched_pass": true,
+      "unpatched_fail": true,
+      "attempts": 1,
+      "duration_sec": 23.8021,
+      "rejection_reasons": [],
+      "package_dir": "output_click_final\\task_003"
+    },
+    {
+      "task_id": "task_004",
+      "category": "edge_case",
+      "status": "ACCEPTED",
+      "guardrails_passed": true,
+      "valid": true,
+      "baseline_pass": true,
+      "patched_pass": true,
+      "unpatched_fail": true,
+      "attempts": 1,
+      "duration_sec": 27.8994,
+      "rejection_reasons": [],
+      "package_dir": "output_click_final\\task_004"
+    },
+    {
+      "task_id": "task_005",
+      "category": "feature",
+      "status": "ACCEPTED",
+      "guardrails_passed": true,
+      "valid": true,
+      "baseline_pass": true,
+      "patched_pass": true,
+      "unpatched_fail": true,
+      "attempts": 1,
+      "duration_sec": 25.0978,
+      "rejection_reasons": [],
+      "package_dir": "output_click_final\\task_005"
+    }
+  ]
+}

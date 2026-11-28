@@ -1,0 +1,18 @@
+schema_version = "1.4"
+
+[metadata]
+task_id = "task_002"
+repo_name = "click"
+repo_path = "C:/innodata/repos/click"
+base_commit = "8b19813f2bfca99f1018a587a8cf54fc959f2e5d"
+task_type = "edge_case"
+target_files = ["src/click/_compat.py"]
+test_command = "pytest -q"
+test_file = "tests/test_task_002.py"
+variation_tags = ["edge_case", "python", "coverage_gap"]
+
+[environment]
+build_timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 300.0

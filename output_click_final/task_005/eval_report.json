@@ -1,0 +1,14 @@
+{
+  "task_id": "task_005",
+  "model": "gemini/gemini-3.5-flash-lite",
+  "status": "FAILED",
+  "passed": false,
+  "patch_applied": false,
+  "exit_code": -1,
+  "timed_out": false,
+  "duration_sec": 20.3637,
+  "generated_patch": "",
+  "stdout": "",
+  "stderr": "",
+  "error": "Model inference/parsing failed: Target model returned empty content."
+}

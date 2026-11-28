@@ -1,0 +1,14 @@
+{
+  "task_id": "task_001",
+  "model": "gemini/gemini-3.5-flash-lite",
+  "status": "FAILED",
+  "passed": false,
+  "patch_applied": false,
+  "exit_code": 128,
+  "timed_out": false,
+  "duration_sec": 34.0145,
+  "generated_patch": "diff --git a/src/click/_compat.py b/src/click/_compat.py\nindex d38dc5b..0123456 100644\n--- a/src/click/_compat.py\n+++ b/src/click/_compat.py\n@@ -43,10 +43,16 @@ def _make_text_stream(\n \n+\ndef get_canonical_encoding(encoding: str) -> str | None:\n+    \"\"\"Returns the normalized canonical codec name for a given encoding.\"\"\"\n+    try:\n+        return codecs.lookup(encoding).name\n+    except LookupError:\n+        return None\n+\n+\n def is_ascii_encoding(encoding: str) -> bool:\n     \"\"\"Checks if a given encoding is ascii.\"\"\"\n-    try:\n-        return codecs.lookup(encoding).name == \"ascii\"\n-    except LookupError:\n-        return False\n+    return get_canonical_encoding(encoding) == \"ascii\"\n",
+  "stdout": "",
+  "stderr": "error: corrupt patch at <stdin>:8\n",
+  "error": "Generated patch failed to apply cleanly."
+}

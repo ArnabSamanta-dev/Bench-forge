@@ -1,0 +1,10 @@
+[
+  {
+    "test_id": "test_task_001::test_get_canonical_encoding",
+    "test_file": "tests/test_task_001.py"
+  },
+  {
+    "test_id": "test_task_001::test_is_ascii_encoding_with_canonical_helper",
+    "test_file": "tests/test_task_001.py"
+  }
+]

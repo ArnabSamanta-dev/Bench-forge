@@ -1,0 +1,13 @@
+diff --git a/src/click/_compat.py b/src/click/_compat.py
+index 8b19813..1005644 100644
+--- a/src/click/_compat.py
++++ b/src/click/_compat.py
+@@ -134,6 +134,8 @@ class _FixupStream:
+         try:
+             self._stream.write(b"")
+         except Exception:
++            if not hasattr(self._stream, "write"):
++                raise TypeError("Stream must have a write method.")
+             try:
+                 self._stream.write(b"")
+             except Exception:

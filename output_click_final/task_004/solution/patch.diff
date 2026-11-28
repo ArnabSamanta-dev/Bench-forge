@@ -1,0 +1,44 @@
+diff --git a/src/click/_compat.py b/src/click/_compat.py
+--- a/src/click/_compat.py
++++ b/src/click/_compat.py
+@@ -84,6 +84,24 @@ class _NonClosingTextIOWrapper(io.TextIOWrapper):
+         return self._stream.isatty()
+ 
+ 
++def readable(stream: t.Any) -> bool:
++    """Checks whether a stream is readable, safely handling special characters,
++    surrogates, or decoding anomalies.
++    """
++    x = getattr(stream, "readable", None)
++    if x is not None:
++        try:
++            return bool(x())
++        except Exception:
++            return False
++    try:
++        rv = stream.read(0)
++        return rv is not None
++    except (OSError, ValueError, UnicodeError, AttributeError):
++        return False
++    except Exception:
++        return False
++
+ class _FixupStream:
+     """The new io interface needs more from streams than streams
+     traditionally implement.  As such, this fix-up code is necessary in
+@@ -118,14 +136,7 @@ class _FixupStream:
+     def readable(self) -> bool:
+         if self._force_readable:
+             return True
+-        x = getattr(self._stream, "readable", None)
+-        if x is not None:
+-            return t.cast(bool, x())
+-        try:
+-            self._stream.read(0)
+-        except Exception:
+-            return False
+-        return True
++        return readable(self._stream)
+ 
+     def writable(self) -> bool:
+         if self._force_writable:
