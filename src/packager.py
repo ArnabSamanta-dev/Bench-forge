@@ -61,6 +61,7 @@ class TaskSummaryEntry(BaseModel):
     unpatched_fail: bool = False
     attempts: int = 1
     duration_sec: float = 0.0
+    rejection_stage: str | None = None
     rejection_reasons: list[str] = Field(default_factory=list)
     package_dir: str | None = None
 

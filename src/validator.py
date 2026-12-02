@@ -172,7 +172,8 @@ def validate_task(
             )
 
         sandbox.write_file(rel_test, test_content)
-        res_patched = sandbox.run_command(effective_cmd, timeout_sec=effective_timeout)
+        patched_cmd = _build_unpatched_command(effective_cmd, rel_test)
+        res_patched = sandbox.run_command(patched_cmd, timeout_sec=effective_timeout)
         patched_pass = res_patched.exit_code == 0 and not res_patched.timed_out
         states["patched"] = _to_state_result(
             "patched", "pass", patched_pass, res_patched

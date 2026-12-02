@@ -234,36 +234,64 @@ class GitSandbox:
 
         resolved_cmd = self._resolve_executable(parts, env["PATH"])
         start = time.monotonic()
+        popen_kwargs: dict = {
+            "cwd": worktree,
+            "env": env,
+            "stdout": subprocess.PIPE,
+            "stderr": subprocess.PIPE,
+            "text": True,
+            "encoding": "utf-8",
+            "errors": "replace",
+        }
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+        else:
+            popen_kwargs["start_new_session"] = True
+
+        proc = subprocess.Popen(resolved_cmd, **popen_kwargs)
         try:
-            proc = subprocess.run(
-                resolved_cmd,
-                cwd=worktree,
-                env=env,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout_sec,
-            )
+            stdout, stderr = proc.communicate(timeout=timeout_sec)
             return CommandResult(
                 command=cmd_str,
                 exit_code=proc.returncode,
                 duration_sec=round(time.monotonic() - start, 4),
-                stdout=proc.stdout,
-                stderr=proc.stderr,
+                stdout=stdout or "",
+                stderr=stderr or "",
                 timed_out=False,
             )
-        except subprocess.TimeoutExpired as exc:
-            stdout = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
-            stderr = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+        except subprocess.TimeoutExpired:
+            self._kill_process_tree(proc)
+            try:
+                stdout, stderr = proc.communicate(timeout=5)
+            except Exception:
+                stdout, stderr = "", ""
             return CommandResult(
                 command=cmd_str,
                 exit_code=-1,
                 duration_sec=round(time.monotonic() - start, 4),
-                stdout=stdout,
-                stderr=stderr,
+                stdout=stdout or "",
+                stderr=stderr or "",
                 timed_out=True,
             )
+
+    @staticmethod
+    def _kill_process_tree(proc: subprocess.Popen) -> None:
+        """Forcefully terminate *proc* and any child processes."""
+        try:
+            if os.name == "nt":
+                subprocess.run(
+                    ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                    capture_output=True,
+                    timeout=5,
+                )
+            else:
+                import signal
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
 
     @staticmethod
     def _resolve_executable(parts: list[str], path_env: str) -> list[str]:

@@ -72,6 +72,50 @@ def _extract_message_content(response: Any) -> str:
     return content
 
 
+def _recount_unified_diff(patch_text: str) -> str:
+    """Recount hunk line lengths in a unified diff so minor LLM line-count slips parse cleanly."""
+    lines = patch_text.replace("\r\n", "\n").splitlines()
+    out: list[str] = []
+    hunk_re = re.compile(r"^@@\s+-(\d+)(?:,\d+)?\s+\+(\d+)(?:,\d+)?\s+@@(.*)$")
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        m = hunk_re.match(line)
+        if not m:
+            out.append(line)
+            i += 1
+            continue
+        old_start, new_start, suffix = m.group(1), m.group(2), m.group(3)
+        i += 1
+        body: list[str] = []
+        old_len = 0
+        new_len = 0
+        while i < len(lines):
+            cur = lines[i]
+            if cur.startswith("diff --git ") or cur.startswith("--- ") or hunk_re.match(cur):
+                break
+            if cur.startswith("+"):
+                new_len += 1
+                body.append(cur)
+            elif cur.startswith("-"):
+                old_len += 1
+                body.append(cur)
+            elif cur.startswith("\\"):
+                body.append(cur)
+            else:
+                # Context line (preserve leading space; normalize bare empty line to ' ')
+                body.append(cur if cur.startswith(" ") else f" {cur}")
+                old_len += 1
+                new_len += 1
+            i += 1
+        out.append(f"@@ -{old_start},{old_len} +{new_start},{new_len} @@{suffix}")
+        out.extend(body)
+    result = "\n".join(out)
+    if result and not result.endswith("\n"):
+        result += "\n"
+    return result
+
+
 def _parse_payload(raw_text: str) -> _LLMTaskPayload:
     cleaned = _strip_code_fence(raw_text)
     try:
@@ -83,9 +127,7 @@ def _parse_payload(raw_text: str) -> _LLMTaskPayload:
         data = json.loads(match.group(0), strict=False)
 
     payload = _LLMTaskPayload.model_validate(data)
-    patch = _strip_code_fence(payload.patch_diff)
-    if patch and not patch.endswith("\n"):
-        patch += "\n"
+    patch = _recount_unified_diff(_strip_code_fence(payload.patch_diff))
     return _LLMTaskPayload(
         instruction_md=payload.instruction_md.strip() + "\n",
         patch_diff=patch,
@@ -122,9 +164,10 @@ def _build_messages(repo_map: RepoMap, plan: TaskPlan) -> list[dict[str, str]]:
         '- "patch_diff": A valid unified git diff (starting with "diff --git a/... b/...") '
         "that applies cleanly to the exact target files at the pinned base commit. "
         "Do NOT modify test files inside patch_diff.\n"
-        '- "test_content": A standalone pytest module that tests the new/fixed behavior, '
-        "FAILS before patch_diff is applied, and PASSES after patch_diff is applied.\n"
-        "Return ONLY valid JSON."
+        '- "test_content": A standalone pytest module that tests the new behavior, '
+        "MUST FAIL on the unpatched base commit (e.g. calling the new parameter/function or "
+        "asserting the new behavior that does not yet exist), and MUST PASS after patch_diff is applied.\n"
+        "Return ONLY valid JSON with properly escaped strings."
     )
 
     user_prompt = (
@@ -150,7 +193,7 @@ def _build_messages(repo_map: RepoMap, plan: TaskPlan) -> list[dict[str, str]]:
 
 
 def _is_transient_error(exc: Exception) -> bool:
-    """Return True if *exc* looks like a transient 429, 5xx, or timeout error."""
+    """Return True if *exc* looks like a transient 429, 5xx, connection, or timeout error."""
     msg = str(exc)
     return any(
         token in msg
@@ -165,6 +208,14 @@ def _is_transient_error(exc: Exception) -> bool:
             "RateLimitError",
             "ServiceUnavailableError",
             "InternalServerError",
+            "APIConnectionError",
+            "ConnectionError",
+            "Server disconnected",
+            "10054",
+            "forcibly closed",
+            "RemoteProtocolError",
+            "ReadTimeout",
+            "ConnectTimeout",
             "Timeout",
         )
     )
@@ -181,10 +232,10 @@ def _is_rate_limit_or_exhausted(exc: Exception) -> bool:
 
 def _default_completion(**kwargs: Any) -> Any:
     """Invoke litellm.completion with low thinking effort, store=False, and exponential backoff + jitter."""
-    kwargs.setdefault("timeout", 120)
+    kwargs.setdefault("timeout", 45)
     kwargs.setdefault("reasoning_effort", "low")
     kwargs.setdefault("store", False)
-    max_attempts = 4
+    max_attempts = 3
     base_delay = 1.0
     last_exc: Exception | None = None
     for attempt in range(max_attempts):
@@ -268,7 +319,26 @@ def generate_task(
     raw_first, active_model = _call_with_fallback(
         call_completion, candidate_models, messages
     )
-    payload = _parse_payload(raw_first)
+    try:
+        payload = _parse_payload(raw_first)
+    except (GeneratorError, json.JSONDecodeError) as parse_exc:
+        # Single JSON-repair retry so malformed quotes/newlines don't immediately reject at 0.00s
+        repair_messages = [
+            *messages,
+            {"role": "assistant", "content": raw_first},
+            {
+                "role": "user",
+                "content": (
+                    f"Your previous response could not be parsed as valid JSON ({parse_exc}). "
+                    "Return ONLY a single valid JSON object with keys instruction_md, patch_diff, test_content, "
+                    "with all newlines and quotes properly JSON-escaped."
+                ),
+            },
+        ]
+        raw_first, active_model = _call_with_fallback(
+            call_completion, candidate_models, repair_messages
+        )
+        payload = _parse_payload(raw_first)
 
     with GitSandbox(repo_map.repo_path, base_commit=repo_map.base_commit) as sandbox:
         check_res = sandbox.check_patch(payload.patch_diff)

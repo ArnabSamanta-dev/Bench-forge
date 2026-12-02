@@ -37,6 +37,7 @@ from src.validator import load_guardrails_config, validate_task
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
+TASK_TIMEOUT_SEC = 120.0
 
 app = FastAPI(
     title="Coding Task Factory",
@@ -67,6 +68,7 @@ class EvalBatchRequest(BaseModel):
     solver: Literal["harbor", "blind-llm"] = "blind-llm"
     agent: Optional[str] = None
     model: Optional[str] = None
+    task_ids: Optional[list[str]] = None
 
 
 def _safe_bundle_dir(bundle: str) -> Path:
@@ -191,6 +193,9 @@ def _build_bundle_summary(bundle_dir: Path) -> dict[str, Any]:
         if durations:
             avg_solve_time = round(sum(durations) / len(durations), 2)
 
+    accepted_tasks = [t for t in tasks if t.get("status") == "ACCEPTED"]
+    rejected_tasks = [t for t in tasks if t.get("status") != "ACCEPTED"]
+    eval_history = _read_json_if_exists(bundle_dir / "eval_history.json")
     return {
         "name": bundle_dir.name,
         "repo_name": summary_data.get("repo_name") if isinstance(summary_data, dict) else None,
@@ -201,7 +206,10 @@ def _build_bundle_summary(bundle_dir: Path) -> dict[str, Any]:
         "rejected_count": rejected,
         "avg_solve_time": avg_solve_time,
         "tasks": tasks,
+        "accepted_tasks": accepted_tasks,
+        "rejected_tasks": rejected_tasks,
         "batch_eval": batch_eval if isinstance(batch_eval, dict) else None,
+        "eval_history": eval_history if isinstance(eval_history, list) else [],
         "nop_mean": _read_latest_harbor_mean(BASE_DIR / "jobs_nop", bundle_dir.name),
         "oracle_mean": _read_latest_harbor_mean(BASE_DIR / "jobs_oracle", bundle_dir.name),
     }
@@ -217,6 +225,8 @@ def _create_job(kind: str, total: int = 1) -> str:
             "stage": "starting",
             "current": 0,
             "total": total,
+            "accepted_count": 0,
+            "rejected_count": 0,
             "task_states": {},
             "logs": [],
             "result": None,
@@ -232,6 +242,8 @@ def _update_job(
     status: str | None = None,
     stage: str | None = None,
     current: int | None = None,
+    accepted_count: int | None = None,
+    rejected_count: int | None = None,
     task_state: tuple[str, str] | None = None,
     log: str | None = None,
     result: Any = None,
@@ -247,6 +259,10 @@ def _update_job(
             job["stage"] = stage
         if current is not None:
             job["current"] = current
+        if accepted_count is not None:
+            job["accepted_count"] = accepted_count
+        if rejected_count is not None:
+            job["rejected_count"] = rejected_count
         if task_state is not None:
             job["task_states"][task_state[0]] = task_state[1]
         if log is not None:
@@ -337,10 +353,13 @@ def _run_generate_worker(job_id: str, req: GenerateRequest) -> None:
             ),
         )
 
-        plans = plan_tasks(repo_map, count=req.count)
-        _update_job(job_id, log=f"[plan] Planned {len(plans)} tasks (max_workers=3)")
-
-        entries_by_id: dict[str, TaskSummaryEntry] = {}
+        target_accepted = req.count
+        max_attempts = max(target_accepted * 3, target_accepted + 4)
+        candidate_plans = plan_tasks(repo_map, count=max_attempts)
+        _update_job(
+            job_id,
+            log=f"[plan] Target={target_accepted} accepted tasks (candidate pool={len(candidate_plans)}, max_attempts={max_attempts}, max_workers=3)",
+        )
 
         def _process_plan(plan: Any) -> TaskSummaryEntry:
             try:
@@ -355,7 +374,7 @@ def _run_generate_worker(job_id: str, req: GenerateRequest) -> None:
                     job_id,
                     stage="guardrails",
                     task_state=(plan.task_id, "3-State Check"),
-                    log=f"[{plan.task_id}] Guardrails & 3-State Check (model={artifacts.model_used})...",
+                    log=f"[{plan.task_id}] Guardrails check (model={artifacts.model_used})...",
                 )
                 guard = check_guardrails(
                     repo_path=repo_map.repo_path,
@@ -366,7 +385,10 @@ def _run_generate_worker(job_id: str, req: GenerateRequest) -> None:
                     base_commit=repo_map.base_commit,
                 )
                 if not guard.passed:
-                    reasons = [f"{v.rule}: {v.message}" for v in guard.violations]
+                    reasons = [
+                        f"{v.rule}: {v.message}" + (f" ({v.detail})" if v.detail else "")
+                        for v in guard.violations
+                    ]
                     _update_job(
                         job_id,
                         task_state=(plan.task_id, "Rejected"),
@@ -379,6 +401,7 @@ def _run_generate_worker(job_id: str, req: GenerateRequest) -> None:
                         guardrails_passed=False,
                         valid=False,
                         attempts=artifacts.attempts,
+                        rejection_stage="guardrails",
                         rejection_reasons=reasons,
                     )
 
@@ -422,11 +445,17 @@ def _run_generate_worker(job_id: str, req: GenerateRequest) -> None:
                         duration_sec=val_report.duration_sec,
                         package_dir=str(pkg_dir),
                     )
-                reasons = [val_report.rejection_reason or "3-state validation failed"]
+                detail_parts = [val_report.rejection_reason or "3-state validation failed"]
+                for st_name in ("baseline", "patched", "unpatched"):
+                    st = val_report.states.get(st_name)
+                    if st and not st.passed_gate:
+                        snippet = (st.stderr or st.stdout or "").strip()[-240:]
+                        if snippet:
+                            detail_parts.append(f"{st_name} output: {snippet}")
                 _update_job(
                     job_id,
                     task_state=(plan.task_id, "Rejected"),
-                    log=f"[{plan.task_id}] REJECTED (3-state): {reasons[0]}",
+                    log=f"[{plan.task_id}] REJECTED (3-state): {' | '.join(detail_parts)}",
                 )
                 return TaskSummaryEntry(
                     task_id=plan.task_id,
@@ -439,13 +468,14 @@ def _run_generate_worker(job_id: str, req: GenerateRequest) -> None:
                     unpatched_fail=val_report.unpatched_fail,
                     attempts=artifacts.attempts,
                     duration_sec=val_report.duration_sec,
-                    rejection_reasons=reasons,
+                    rejection_stage="3-state",
+                    rejection_reasons=detail_parts,
                 )
             except Exception as task_exc:
                 _update_job(
                     job_id,
                     task_state=(plan.task_id, "Rejected"),
-                    log=f"[{plan.task_id}] ERROR: {task_exc}",
+                    log=f"[{plan.task_id}] REJECTED (generation): {task_exc}",
                 )
                 return TaskSummaryEntry(
                     task_id=plan.task_id,
@@ -453,20 +483,108 @@ def _run_generate_worker(job_id: str, req: GenerateRequest) -> None:
                     status="REJECTED",
                     guardrails_passed=False,
                     valid=False,
+                    rejection_stage="generation",
                     rejection_reasons=[f"pipeline_error: {task_exc}"],
                 )
 
-        workers = max(1, min(3, len(plans)))
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-            fmap = {pool.submit(_process_plan, p): p.task_id for p in plans}
-            done_count = 0
-            for fut in concurrent.futures.as_completed(fmap):
-                tid = fmap[fut]
-                entries_by_id[tid] = fut.result()
-                done_count += 1
-                _update_job(job_id, current=done_count)
+        entries: list[TaskSummaryEntry] = []
+        accepted_so_far = 0
+        rejected_so_far = 0
+        cursor = 0
+        max_workers = max(1, min(3, target_accepted))
+        # Keep one spare thread so a timed-out hung worker cannot block retries.
+        pool = concurrent.futures.ThreadPoolExecutor(max_workers=min(4, max_workers + 1))
+        pending: dict[concurrent.futures.Future[TaskSummaryEntry], tuple[Any, float]] = {}
 
-        entries = [entries_by_id[p.task_id] for p in plans]
+        try:
+            while accepted_so_far < target_accepted and (cursor < len(candidate_plans) or pending):
+                # Fill available worker slots up to remaining accepted target
+                while (
+                    len(pending) < max_workers
+                    and accepted_so_far + len(pending) < target_accepted + rejected_so_far + max_workers
+                    and accepted_so_far < target_accepted
+                    and cursor < len(candidate_plans)
+                    and (cursor < len(candidate_plans))
+                ):
+                    if len(pending) >= max_workers:
+                        break
+                    plan = candidate_plans[cursor]
+                    cursor += 1
+                    fut = pool.submit(_process_plan, plan)
+                    pending[fut] = (plan, time.monotonic())
+
+                if not pending:
+                    break
+
+                done_futs, _ = concurrent.futures.wait(
+                    pending.keys(),
+                    timeout=min(1.0, max(0.05, TASK_TIMEOUT_SEC / 2.0)),
+                    return_when=concurrent.futures.FIRST_COMPLETED,
+                )
+
+                for fut in done_futs:
+                    plan, _started = pending.pop(fut)
+                    try:
+                        res_entry = fut.result()
+                    except Exception as fut_exc:
+                        res_entry = TaskSummaryEntry(
+                            task_id=plan.task_id,
+                            category=plan.category,
+                            status="REJECTED",
+                            guardrails_passed=False,
+                            valid=False,
+                            rejection_stage="generation",
+                            rejection_reasons=[f"worker_error: {fut_exc}"],
+                        )
+                    entries.append(res_entry)
+                    if res_entry.status == "ACCEPTED":
+                        accepted_so_far += 1
+                    else:
+                        rejected_so_far += 1
+                    _update_job(
+                        job_id,
+                        current=accepted_so_far,
+                        accepted_count=accepted_so_far,
+                        rejected_count=rejected_so_far,
+                    )
+
+                # Check any still-running futures against TASK_TIMEOUT_SEC
+                now = time.monotonic()
+                timed_out_futs = [
+                    f for f, (_p, started) in pending.items()
+                    if (now - started) >= TASK_TIMEOUT_SEC
+                ]
+                for fut in timed_out_futs:
+                    plan, started = pending.pop(fut)
+                    elapsed = round(now - started, 2)
+                    fut.cancel()
+                    reason = f"Task exceeded {TASK_TIMEOUT_SEC:.0f}s deadline ({elapsed}s)"
+                    _update_job(
+                        job_id,
+                        task_state=(plan.task_id, "Rejected"),
+                        log=f"[{plan.task_id}] REJECTED (timeout): {reason}",
+                    )
+                    entries.append(
+                        TaskSummaryEntry(
+                            task_id=plan.task_id,
+                            category=plan.category,
+                            status="REJECTED",
+                            guardrails_passed=False,
+                            valid=False,
+                            duration_sec=elapsed,
+                            rejection_stage="timeout",
+                            rejection_reasons=[reason],
+                        )
+                    )
+                    rejected_so_far += 1
+                    _update_job(
+                        job_id,
+                        current=accepted_so_far,
+                        accepted_count=accepted_so_far,
+                        rejected_count=rejected_so_far,
+                    )
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
 
         summary = build_summary_report(
             repo_name=repo_map.repo_name,
@@ -476,12 +594,31 @@ def _run_generate_worker(job_id: str, req: GenerateRequest) -> None:
             entries=entries,
         )
         write_summary_report(summary, output_dir=output_dir)
+        if summary.accepted_count == 0 and summary.rejection_reasons:
+            reason_summary = "; ".join(
+                f"{r} (x{cnt})" for r, cnt in list(summary.rejection_reasons.items())[:5]
+            )
+            _update_job(
+                job_id,
+                log=f"[warning] Max attempts ({max_attempts}) reached with 0 accepted tasks. Rejection reasons: {reason_summary}",
+            )
         _update_job(
             job_id,
             status="completed",
             stage="done",
-            log=f"[done] Accepted {summary.accepted_count}/{summary.total_generated} in {out_name}",
-            result={"output": out_name, "accepted": summary.accepted_count, "total": summary.total_generated},
+            accepted_count=summary.accepted_count,
+            rejected_count=summary.rejected_count,
+            log=(
+                f"[done] Accepted {summary.accepted_count}/{target_accepted} target "
+                f"(rejected={summary.rejected_count}, attempts={summary.total_generated}) in {out_name}"
+            ),
+            result={
+                "output": out_name,
+                "accepted": summary.accepted_count,
+                "rejected": summary.rejected_count,
+                "total": summary.total_generated,
+                "rejection_reasons": summary.rejection_reasons,
+            },
         )
     except Exception as exc:
         _update_job(job_id, status="failed", stage="error", error=str(exc), log=f"[error] {exc}")
@@ -500,6 +637,32 @@ def api_generate(req: GenerateRequest) -> dict[str, Any]:
     return {"job_id": job_id, "status": "running"}
 
 
+def _append_eval_history(bundle_dir: Path, report: dict[str, Any]) -> dict[str, Any]:
+    """Append a timestamped evaluation run entry to bundle_dir/eval_history.json."""
+    history_path = bundle_dir / "eval_history.json"
+    existing = _read_json_if_exists(history_path)
+    history: list[dict[str, Any]] = list(existing) if isinstance(existing, list) else []
+    results = report.get("results") or []
+    durations = [float(r.get("duration_sec", 0.0)) for r in results]
+    avg_dur = round(sum(durations) / len(durations), 2) if durations else 0.0
+    entry = {
+        "run_id": f"run_{len(history) + 1:03d}_{uuid.uuid4().hex[:6]}",
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "bundle": bundle_dir.name,
+        "solver": report.get("solver", "blind-llm"),
+        "agent": report.get("agent"),
+        "model": report.get("model", ""),
+        "total_tasks": report.get("total_tasks", len(results)),
+        "passed_count": report.get("passed_count", 0),
+        "pass_at_1": report.get("pass_at_1", 0.0),
+        "avg_duration_sec": avg_dur,
+        "results": results,
+    }
+    history.append(entry)
+    history_path.write_text(json.dumps(history, indent=2) + "\n", encoding="utf-8")
+    return entry
+
+
 def _run_eval_batch_worker(job_id: str, req: EvalBatchRequest) -> None:
     try:
         bundle_dir = _safe_bundle_dir(req.output)
@@ -512,13 +675,50 @@ def _run_eval_batch_worker(job_id: str, req: EvalBatchRequest) -> None:
             stage="evaluating",
             log=f"[eval-batch] Starting {req.solver} evaluation on {req.output} with model={model}...",
         )
-        report = factory.run_eval_batch(
-            output_dir=bundle_dir,
-            solver=req.solver,
-            model=model,
-            agent=req.agent,
-            jobs_dir=BASE_DIR / "jobs_eval",
-        )
+        if req.task_ids and req.solver == "blind-llm":
+            from src.evaluator import evaluate_task, write_eval_report
+
+            results: list[dict[str, Any]] = []
+            for tid in req.task_ids:
+                pkg = load_packaged_task(tid, output_dir=bundle_dir)
+                res = evaluate_task(pkg, model=model)
+                write_eval_report(res, pkg.package_dir / "eval_report.json")
+                results.append(
+                    {
+                        "task_id": res.task_id,
+                        "status": res.status,
+                        "passed": res.passed,
+                        "reward": 1.0 if res.passed else 0.0,
+                        "duration_sec": res.duration_sec,
+                        "error": res.error,
+                    }
+                )
+            passed_count = sum(1 for r in results if r["passed"])
+            total_tasks = len(results)
+            pass_at_1 = round(passed_count / total_tasks, 4) if total_tasks else 0.0
+            report: dict[str, Any] = {
+                "output_dir": str(bundle_dir),
+                "solver": req.solver,
+                "agent": None,
+                "model": model,
+                "total_tasks": total_tasks,
+                "passed_count": passed_count,
+                "pass_at_1": pass_at_1,
+                "results": results,
+            }
+            (bundle_dir / "batch_eval_report.json").write_text(
+                json.dumps(report, indent=2) + "\n", encoding="utf-8"
+            )
+        else:
+            report = factory.run_eval_batch(
+                output_dir=bundle_dir,
+                solver=req.solver,
+                model=model,
+                agent=req.agent,
+                jobs_dir=BASE_DIR / "jobs_eval",
+            )
+        run_entry = _append_eval_history(bundle_dir, report)
+        report["run_id"] = run_entry["run_id"]
         _update_job(
             job_id,
             status="completed",
@@ -529,6 +729,16 @@ def _run_eval_batch_worker(job_id: str, req: EvalBatchRequest) -> None:
         )
     except Exception as exc:
         _update_job(job_id, status="failed", stage="error", error=str(exc), log=f"[error] {exc}")
+
+
+@app.post("/api/bundle/{bundle}/reset-history")
+def reset_bundle_history(bundle: str) -> dict[str, Any]:
+    """Clear stored eval_history.json for *bundle* when user resets the session."""
+    bundle_dir = _safe_bundle_dir(bundle)
+    history_path = bundle_dir / "eval_history.json"
+    if history_path.is_file():
+        history_path.unlink()
+    return {"status": "ok", "bundle": bundle}
 
 
 @app.post("/api/eval-batch")

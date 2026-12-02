@@ -5,11 +5,11 @@ __pycache__/
 repos/
 jobs_nop/
 jobs_oracle/
+jobs_eval/
 output/
 output_click/
 .pytest_cache/
 Coding Task Factory - Complete Blueprint & Pitch Guide (1).pdf
 output_itsdangerous/
 sample_repo/
-*/environment/repo/
-*/environment/repo/
+**/environment/repo/

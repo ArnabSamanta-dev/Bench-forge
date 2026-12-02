@@ -280,6 +280,27 @@ def test_default_completion_exponential_backoff_with_jitter(monkeypatch) -> None
     assert sleep_calls == [1.25, 2.25]
 
 
+def test_recount_unified_diff_fixes_hunk_lengths() -> None:
+    from unidiff import PatchSet
+    from src.generator import _recount_unified_diff
+
+    # Deliberately wrong hunk counts (-26,99 +26,99)
+    bad_diff = (
+        "diff --git a/app/calc.py b/app/calc.py\n"
+        "--- a/app/calc.py\n"
+        "+++ b/app/calc.py\n"
+        "@@ -26,99 +26,99 @@ def divide(a: float, b: float) -> float:\n"
+        "     return a / b\n"
+        "+\n"
+        "+def cube(x: float) -> float:\n"
+        "+    return x ** 3\n"
+    )
+    fixed = _recount_unified_diff(bad_diff)
+    assert "@@ -26,1 +26,4 @@" in fixed
+    ps = PatchSet(fixed)
+    assert len(ps) == 1
+
+
 def test_repo_scanner_and_interactive_selector(tmp_path: Path, monkeypatch) -> None:
     import factory
 

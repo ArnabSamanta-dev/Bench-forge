@@ -33,6 +33,9 @@ default_evaluator_model = "gemini/gemini-4-hydrogen"
 available_models = [
   "gemini/gemini-3.6-flash",
   "gemini/gemini-3.5-flash",
+  "gemini/gemini-3.5-flash-lite",
+  "gemini/gemini-flash-latest",
+  "gemini/gemini-3.1-pro-preview",
   "gemini/gemini-4-hydrogen",
 ]
 harbor_agents = [
