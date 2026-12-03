@@ -43,3 +43,27 @@ harbor_agents = [
   "claude-code",
   "openhands",
 ]
+
+[[target_repos]]
+slug = "pallets/click"
+url = "https://github.com/pallets/click"
+local_path = "repos/click"
+output_bundle = "output_click"
+language = "python"
+test_command = "pytest -q"
+
+[[target_repos]]
+slug = "colinhacks/zod"
+url = "https://github.com/colinhacks/zod"
+local_path = "repos/zod"
+output_bundle = "output_zod"
+language = "typescript"
+test_command = "npx vitest run"
+
+[[target_repos]]
+slug = "open-source-parsers/jsoncpp"
+url = "https://github.com/open-source-parsers/jsoncpp"
+local_path = "repos/jsoncpp"
+output_bundle = "output_jsoncpp"
+language = "cpp"
+test_command = "cmake -B build && cmake --build build && ctest --test-dir build --output-on-failure"

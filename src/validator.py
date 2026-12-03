@@ -62,7 +62,7 @@ def _is_pytest_command(command: str) -> bool:
 
 
 def _build_unpatched_command(test_command: str, test_rel_path: str) -> str:
-    if _is_pytest_command(test_command):
+    if _is_pytest_command(test_command) or "vitest" in test_command:
         return f"{test_command} {test_rel_path}"
     return test_command
 

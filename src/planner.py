@@ -117,6 +117,20 @@ def _build_objective(
     return title, objective, rationale
 
 
+def _test_filename(task_id: str, language: str | None, test_framework: str) -> str:
+    if language in ("typescript", "tsx") or test_framework == "vitest":
+        return f"test_{task_id}.test.ts"
+    if language == "javascript" or test_framework == "npm":
+        return f"test_{task_id}.test.js"
+    if language in ("cpp", "c") or test_framework == "ctest":
+        return f"test_{task_id}.cpp"
+    if language == "go" or test_framework == "go":
+        return f"{task_id}_test.go"
+    if language == "rust" or test_framework == "cargo":
+        return f"test_{task_id}.rs"
+    return f"test_{task_id}.py"
+
+
 def plan_tasks(
     repo_map: RepoMap,
     count: int = 5,
@@ -184,7 +198,7 @@ def plan_tasks(
                 category=category,
                 target_files=target_files,
                 target_symbols=target_symbols,
-                test_file=f"{test_dir}/test_{task_id}.py",
+                test_file=f"{test_dir}/{_test_filename(task_id, file_ctx.language, repo_map.test_framework)}",
                 rationale=rationale,
                 objective=objective,
                 variation_tags=variation_tags,

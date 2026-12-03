@@ -303,9 +303,12 @@ def get_state() -> dict[str, Any]:
         for name in bundles
     }
 
+    target_repos = cfg.get("target_repos", [])
+
     return {
         "workspace": str(BASE_DIR),
         "repos": repos,
+        "target_repos": target_repos,
         "bundles": bundles,
         "bundle_summaries": bundle_summaries,
         "harbor_agents": harbor_agents,

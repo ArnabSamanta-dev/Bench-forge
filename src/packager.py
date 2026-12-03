@@ -143,6 +143,13 @@ def _write_harbor_files(
         shutil.copytree(manifest.repo_path, env_repo_dir, dirs_exist_ok=True)
 
     # -- Dockerfile --------------------------------------------------------
+    is_node_repo = (env_repo_dir / "package.json").is_file() or any(
+        k in manifest.test_command for k in ("vitest", "npm ", "pnpm ", "yarn ")
+    )
+    is_cmake_repo = (env_repo_dir / "CMakeLists.txt").is_file() or any(
+        k in manifest.test_command for k in ("ctest", "cmake")
+    )
+
     if manifest.repo_name == "click":
         dockerfile_content = (
             "# syntax=docker/dockerfile:1\n"
@@ -156,6 +163,52 @@ def _write_harbor_files(
             "# Install editable package using BuildKit pip cache\n"
             "RUN --mount=type=cache,target=/root/.cache/pip \\\n"
             "    if [ -f pyproject.toml ] || [ -f setup.py ]; then pip install --no-deps -e .; fi\n"
+        )
+    elif is_node_repo:
+        dockerfile_content = (
+            "# syntax=docker/dockerfile:1\n"
+            "FROM node:20-slim\n"
+            "\n"
+            "WORKDIR /repo\n"
+            "\n"
+            "# Install git (needed for git apply in solve.sh)\n"
+            "RUN apt-get update && apt-get install -y --no-install-recommends git \\\n"
+            "    && rm -rf /var/lib/apt/lists/*\n"
+            "\n"
+            "# Copy the repository snapshot at the pinned base commit\n"
+            "COPY repo/ /repo/\n"
+            "\n"
+            "# Mark repo as safe and configure a minimal git identity\n"
+            "RUN git config --global user.email 'harbor@example.com' \\\n"
+            " && git config --global user.name 'Harbor' \\\n"
+            " && git config --global --add safe.directory /repo\n"
+            "\n"
+            "# Install Node/TypeScript dependencies\n"
+            "RUN if [ -f pnpm-lock.yaml ]; then corepack enable && (pnpm install --frozen-lockfile || pnpm install); \\\n"
+            "    elif [ -f package-lock.json ]; then npm ci || npm install; \\\n"
+            "    elif [ -f package.json ]; then npm install; fi\n"
+        )
+    elif is_cmake_repo:
+        dockerfile_content = (
+            "# syntax=docker/dockerfile:1\n"
+            "FROM gcc:13\n"
+            "\n"
+            "WORKDIR /repo\n"
+            "\n"
+            "# Install cmake and git\n"
+            "RUN apt-get update && apt-get install -y --no-install-recommends cmake git \\\n"
+            "    && rm -rf /var/lib/apt/lists/*\n"
+            "\n"
+            "# Copy the repository snapshot at the pinned base commit\n"
+            "COPY repo/ /repo/\n"
+            "\n"
+            "# Mark repo as safe and configure a minimal git identity\n"
+            "RUN git config --global user.email 'harbor@example.com' \\\n"
+            " && git config --global user.name 'Harbor' \\\n"
+            " && git config --global --add safe.directory /repo\n"
+            "\n"
+            "# Configure and build CMake project\n"
+            "RUN cmake -B build && cmake --build build -j$(nproc)\n"
         )
     else:
         dockerfile_content = (
@@ -196,6 +249,23 @@ def _write_harbor_files(
 
     # -- test.sh (verifier) ------------------------------------------------
     verify_test_filename = Path(artifacts.test_file_path).name
+    target_test_rel = Path(artifacts.test_file_path).as_posix()
+    target_test_dir = Path(target_test_rel).parent.as_posix()
+    if target_test_dir == ".":
+        target_test_dir = "tests"
+        target_test_rel = f"tests/{verify_test_filename}"
+
+    if is_node_repo:
+        run_test_line = (
+            f"if npx vitest run {target_test_rel}; then"
+            if "vitest" in manifest.test_command
+            else f"if {manifest.test_command}; then"
+        )
+    elif is_cmake_repo:
+        run_test_line = "if cmake -B build && cmake --build build -j$(nproc) && ctest --test-dir build --output-on-failure; then"
+    else:
+        run_test_line = f"if python -m pytest {target_test_rel} -v --tb=short; then"
+
     test_sh = (
         "#!/usr/bin/env bash\n"
         "# Verifier: run task tests and write reward to /logs/verifier/reward.txt\n"
@@ -205,12 +275,12 @@ def _write_harbor_files(
         "\n"
         "cd /repo\n"
         "\n"
-        f"# Harbor copies task tests to /tests/; stage into repo tests dir\n"
-        f"mkdir -p tests\n"
-        f"cp /tests/{verify_test_filename} tests/{verify_test_filename}\n"
+        "# Harbor copies task tests to /tests/; stage into repo test path\n"
+        f"mkdir -p {target_test_dir}\n"
+        f"cp /tests/{verify_test_filename} {target_test_rel}\n"
         "\n"
-        "# Run only the task-specific test file\n"
-        f"if python -m pytest tests/{verify_test_filename} -v --tb=short; then\n"
+        "# Run the task-specific test suite\n"
+        f"{run_test_line}\n"
         "  printf '1.0' > /logs/verifier/reward.txt\n"
         "else\n"
         "  printf '0.0' > /logs/verifier/reward.txt\n"
@@ -222,6 +292,13 @@ def _write_harbor_files(
     # -- fail_to_pass.json -------------------------------------------------
     test_stem = Path(artifacts.test_file_path).stem
     test_fn_names = re.findall(r"\bdef\s+(test_[A-Za-z0-9_]+)\b", artifacts.test_content)
+    if not test_fn_names and is_node_repo:
+        test_fn_names = re.findall(r"""\b(?:it|test)\(\s*['"]([^'"]+)['"]""", artifacts.test_content)
+    if not test_fn_names and is_cmake_repo:
+        test_fn_names = [
+            f"{m[0]}::{m[1]}"
+            for m in re.findall(r"\b(?:JSONTEST_FIXTURE|TEST|TEST_F)\(\s*([A-Za-z0-9_]+)\s*,\s*([A-Za-z0-9_]+)\s*\)", artifacts.test_content)
+        ]
     fail_to_pass = [
         {"test_id": test_stem + "::" + fn, "test_file": artifacts.test_file_path}
         for fn in test_fn_names

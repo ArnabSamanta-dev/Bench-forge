@@ -37,6 +37,13 @@ EXTENSION_LANGUAGE_FALLBACK = {
     ".go": "go",
     ".rs": "rust",
     ".java": "java",
+    ".c": "c",
+    ".cpp": "cpp",
+    ".cc": "cpp",
+    ".cxx": "cpp",
+    ".h": "c",
+    ".hpp": "cpp",
+    ".hh": "cpp",
 }
 
 
@@ -105,13 +112,14 @@ def _is_test_path(rel_posix: str) -> bool:
     p = Path(rel_posix)
     parts_lower = [part.lower() for part in p.parts]
     name_lower = p.name.lower()
-    if any(part in ("test", "tests", "__tests__") for part in parts_lower[:-1]):
-        if p.suffix in (".py", ".js", ".jsx", ".ts", ".tsx", ".go", ".rs", ".java"):
+    if any(part in ("test", "tests", "__tests__", "test_lib_json") for part in parts_lower[:-1]):
+        if p.suffix in (".py", ".js", ".jsx", ".ts", ".tsx", ".go", ".rs", ".java", ".cpp", ".cc", ".cxx", ".c"):
             return p.name != "__init__.py" and p.name != "conftest.py"
     return (
         name_lower.startswith("test_")
         or name_lower.endswith("_test.py")
         or name_lower.endswith("_test.go")
+        or name_lower.endswith("_test.cpp")
         or ".test." in name_lower
         or ".spec." in name_lower
     )
@@ -362,14 +370,20 @@ def _detect_test_framework(
         return "pytest", "pytest -q"
     if any("unittest" in imp for f in test_files for imp in f.imports):
         return "unittest", "python -m unittest discover"
-    if any(f.path.endswith(".py") for f in files):
-        return "pytest", "pytest -q"
-    if (repo_path / "package.json").is_file():
+    pkg_json = repo_path / "package.json"
+    if pkg_json.is_file():
+        pkg_text = pkg_json.read_text(encoding="utf-8", errors="replace")
+        if "vitest" in pkg_text:
+            return "vitest", "npx vitest run"
         return "npm", "npm test"
+    if (repo_path / "CMakeLists.txt").is_file():
+        return "ctest", "cmake -B build && cmake --build build && ctest --test-dir build --output-on-failure"
     if (repo_path / "go.mod").is_file():
         return "go", "go test ./..."
     if (repo_path / "Cargo.toml").is_file():
         return "cargo", "cargo test"
+    if any(f.path.endswith(".py") for f in files):
+        return "pytest", "pytest -q"
     return "unknown", "pytest -q"
 
 
